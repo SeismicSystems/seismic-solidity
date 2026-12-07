@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: xl-github-runner
+    runs-on: depot-ubuntu-24.04-32
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +77,7 @@ jobs:
 
   compare:
     needs: build
-    runs-on: xl-github-runner
+    runs-on: depot-ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
