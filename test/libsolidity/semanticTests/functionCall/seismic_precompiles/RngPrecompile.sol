@@ -24,22 +24,24 @@ contract SEISMICRNG {
 
         // Call the precompile
         (bool success, bytes memory output) = rngPrecompile.staticcall(abi.encodePacked(uint32(32),input));
-        
+
         // Ensure the call was successful
         require(success, "RNG Precompile call failed");
-        
+
         assembly {
             let len := mload(output)
             let data := add(output, 32)
             return(data, len)
         }
-        
+
     }
 }
 // ====
 // EVMVersion: >=mercury
+// compileViaYul: false
+// optimize: false
 // ====
 // ----
-// seismicRng() -> 0xfc45f09fec6bfa9b89d01864356ac1113a504a717fb155a1b82dd5ef685feb8a
-// seismicRng() -> 0xfc45f09fec6bfa9b89d01864356ac1113a504a717fb155a1b82dd5ef685feb8a 
-// seismicRngPers(bytes32): 0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef -> 0xcde7fca4bbc86bcfb3acc70d4243e1aa67786379174b6056c8fc07f3572403da 
+// seismicRng() -> 0x99f6d8e691c997206aaa1aeb7679ddf6d7c61136820c2dcf4433930370146ea4
+// seismicRng() -> 0x99f6d8e691c997206aaa1aeb7679ddf6d7c61136820c2dcf4433930370146ea4
+// seismicRngPers(bytes32): 0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef -> 0xecb6e97c616743b8d6ed6a5a03bd39cf03a2659fcb1ef71412e94ffaf3fb3b1f
