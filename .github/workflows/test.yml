@@ -19,7 +19,7 @@ env:
 
 jobs:
   test:
-    runs-on: xl-github-runner
+    runs-on: depot-ubuntu-24.04-32
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4

@@ -27,7 +27,9 @@ jobs:
     runs-on: >-
       ${{
         matrix.os == 'ubuntu-22.04' && 'ssolc-ubuntu-22.04' ||
-        matrix.os == 'ubuntu-latest' && matrix.arch == 'arm64' && 'ubuntu-24.04-arm' ||
+        matrix.os == 'ubuntu-latest' && matrix.arch == 'arm64' && 'depot-ubuntu-24.04-arm-4' ||
+        matrix.os == 'windows-2022' && 'depot-windows-2022-4' ||
+        matrix.os == 'macos-latest' && 'depot-macos-26' ||
         matrix.os
       }}
     strategy:
@@ -156,7 +158,7 @@ jobs:
     # broken platform suppressed every release. Publish whatever the matrix
     # produced instead; the archive check below still fails if nothing was built.
     if: ${{ always() && !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: depot-ubuntu-24.04
     permissions:
       contents: write
     steps:
