@@ -17,21 +17,38 @@ on:
         description: "Mark this release as the latest on GitHub"
         type: boolean
         required: false
-        default: false
+        # Must default to true: the toolchain resolves the compiler from the
+        # `releases/latest` API, so a release that is not marked latest leaves
+        # consumers silently pinned to an old ssolc.
+        default: true
 jobs:
   build-release:
     name: Build and Archive Binaries
-    runs-on: ${{ matrix.os == 'ubuntu-22.04' && 'ssolc-ubuntu-22.04' || matrix.os }}
+    runs-on: >-
+      ${{
+        matrix.os == 'ubuntu-22.04' && 'ssolc-ubuntu-22.04' ||
+        matrix.os == 'ubuntu-latest' && matrix.arch == 'arm64' && 'depot-ubuntu-24.04-arm-4' ||
+        matrix.os == 'windows-2022' && 'depot-windows-2022-4' ||
+        matrix.os == 'macos-latest' && 'depot-macos-26' ||
+        matrix.os
+      }}
     strategy:
       fail-fast: false
       matrix:
         # macos-14-large is macos-14 with x86_64
         # macos-latest-large is macos-latest (macos-15) with x86_64
+        # Windows is pinned to windows-2022 (Visual Studio 2022) deliberately:
+        # `windows-latest` now resolves to Windows Server 2025 with Visual
+        # Studio 2026 and no VS2022 installed, while our Windows build is
+        # hard-wired to the VS2022 toolchain (scripts/install_deps.ps1 bootstraps
+        # Boost 1.83, and .circleci/build_win.ps1 passes
+        # `-G "Visual Studio 17 2022"` to CMake 3.27.4). Revisit alongside a
+        # Windows toolchain upgrade to VS2026.
         os:
           [
             ubuntu-latest,
             ubuntu-22.04,
-            windows-latest,
+            windows-2022,
             macos-latest-large,
             macos-latest,
             macos-14-large,
@@ -47,6 +64,10 @@ jobs:
             arch: arm64
           - os: macos-latest-large
             arch: arm64 # since macos-latest-large is x86_64
+          - os: ubuntu-22.04 # self-hosted runner is x86_64 only
+            arch: arm64
+          - os: windows-2022 # no ARM64 runner available
+            arch: arm64
     steps:
       # Checkout source code
       - name: Checkout source code
@@ -58,7 +79,7 @@ jobs:
           submodules: recursive
       # Set up dependencies
       - name: Set up dependencies (Linux & macOS)
-        if: ${{ matrix.os != 'windows-latest' }}
+        if: ${{ matrix.os != 'windows-2022' }}
         shell: bash
         # NOTE: on the self-runner machine (ubuntu-22.04),
         #       these dependencies are already installed
@@ -72,18 +93,18 @@ jobs:
             brew install boost openssl ccache
           fi
       - name: Set up dependencies (Windows)
-        if: ${{ matrix.os == 'windows-latest' }}
+        if: ${{ matrix.os == 'windows-2022' }}
         shell: powershell
         run: |
           .\scripts\install_deps.ps1
       - name: Build Seismic Solidity on Windows
-        if: ${{ matrix.os == 'windows-latest' }}
+        if: ${{ matrix.os == 'windows-2022' }}
         shell: powershell
         run: |
           .\.circleci\build_win.ps1
       # Build Seismic Solidity
       - name: Build Seismic Solidity on Linux & macOS
-        if: ${{ matrix.os != 'windows-latest' }}
+        if: ${{ matrix.os != 'windows-2022' }}
         shell: bash
         # For some reason, -j 2 is much faster than -j $(nproc) on macosx
         run: |
@@ -101,7 +122,7 @@ jobs:
           cmake --build . --config Release -j $JOBS
       # Archive binary
       - name: Archive binary (Linux & macOS)
-        if: ${{ matrix.os != 'windows-latest' }}
+        if: ${{ matrix.os != 'windows-2022' }}
         shell: bash
         run: |
           cd build
@@ -119,7 +140,7 @@ jobs:
             tar -czvf ssolc-${{ matrix.os }}-${{ matrix.arch }}.tar.gz solc/solc
           fi
       - name: Archive binary (Windows)
-        if: ${{ matrix.os == 'windows-latest' }}
+        if: ${{ matrix.os == 'windows-2022' }}
         shell: powershell
         run: |
           cd build
@@ -133,7 +154,11 @@ jobs:
   publish-release:
     name: Create Release
     needs: build-release
-    runs-on: ubuntu-latest
+    # A failed dependency skips dependent jobs by default, which is how one
+    # broken platform suppressed every release. Publish whatever the matrix
+    # produced instead; the archive check below still fails if nothing was built.
+    if: ${{ always() && !cancelled() }}
+    runs-on: depot-ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -180,22 +205,40 @@ jobs:
           fi
           echo "Using tag: $TAG_NAME (commit: $RESOLVED_SHA)"
 
-          # For workflow_dispatch, use the user's choice (defaults to false).
-          # For push triggers, inputs.latest is empty so we default to true.
+          # For workflow_dispatch, use the user's choice (the input defaults to
+          # true). For push triggers inputs.latest is empty, so default to true.
           LATEST="${{ github.event.inputs.latest }}"
           LATEST_FLAG="--latest=${LATEST:-true}"
 
-          # Create release first
-          gh release create "$TAG_NAME" \
-            --title "Release $TAG_NAME" \
-            --notes "Automated release for commit $RESOLVED_SHA." \
-            --target "$RESOLVED_SHA" \
-            $LATEST_FLAG
+          # Create the release first (without files — passing files inline
+          # triggers a 403 "Resource not accessible by integration" error).
+          # Re-running the workflow for a commit that already has a (possibly
+          # partial) release must not fail, so reuse it and let the asset upload
+          # below clobber the old files.
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME already exists; updating it."
+            gh release edit "$TAG_NAME" $LATEST_FLAG
+          else
+            gh release create "$TAG_NAME" \
+              --title "Release $TAG_NAME" \
+              --notes "Automated release for commit $RESOLVED_SHA." \
+              --target "$RESOLVED_SHA" \
+              $LATEST_FLAG
+          fi
 
-          # Then upload each asset separately
+          # Upload assets separately, retrying to avoid the race condition
+          # where the release isn't immediately visible after creation.
           shopt -s nullglob
           for file in *.tar.gz *.zip; do
-            echo "Uploading $file..."
-            gh release upload "$TAG_NAME" "$file" --clobber
+            for attempt in 1 2 3 4 5; do
+              echo "Uploading $file (attempt $attempt)..."
+              if gh release upload "$TAG_NAME" "$file" --clobber; then
+                break
+              fi
+              if [ "$attempt" -eq 5 ]; then
+                echo "Failed to upload $file after 5 attempts"
+                exit 1
+              fi
+              sleep 3
+            done
           done
-          shopt -u nullglob
