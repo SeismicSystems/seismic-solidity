@@ -6,7 +6,7 @@ function report_error_to_github
 {
     [[ $CIRCLE_PR_NUMBER != "" ]] || CIRCLE_PR_NUMBER="${CIRCLE_PULL_REQUEST//[^0-9]/}"
 
-    if [[ $CI == "true" ]]
+    if [[ ${CIRCLECI:-} == "true" ]]
     then
         echo "posting error message to github"
         post_error_to_github

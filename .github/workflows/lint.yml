@@ -1,0 +1,39 @@
+name: Lint
+
+on:
+  push:
+    branches: [seismic]
+  pull_request:
+    branches: [seismic]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        id: deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck codespell
+
+      - name: Check C++ coding style
+        run: scripts/check_style.sh
+
+      - name: Check shell scripts (shellcheck)
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: scripts/chk_shellscripts/chk_shellscripts.sh
+
+      - name: Check for broken symlinks
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: scripts/check_symlinks.sh
+
+      - name: Run codespell
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: codespell
