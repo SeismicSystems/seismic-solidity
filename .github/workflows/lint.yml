@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
+        id: deps
         run: |
           sudo apt-get update
           sudo apt-get install -y shellcheck codespell
@@ -26,10 +27,13 @@ jobs:
         run: scripts/check_style.sh
 
       - name: Check shell scripts (shellcheck)
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: scripts/chk_shellscripts/chk_shellscripts.sh
 
       - name: Check for broken symlinks
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: scripts/check_symlinks.sh
 
       - name: Run codespell
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: codespell
