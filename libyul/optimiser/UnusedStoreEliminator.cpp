@@ -26,6 +26,7 @@
 #include <libyul/optimiser/OptimizerUtilities.h>
 #include <libyul/optimiser/Semantics.h>
 #include <libyul/optimiser/SSAValueTracker.h>
+#include <libyul/optimiser/NameCollector.h>
 #include <libyul/optimiser/DataFlowAnalyzer.h>
 #include <libyul/optimiser/KnowledgeBase.h>
 #include <libyul/ControlFlowSideEffectsCollector.h>
@@ -55,7 +56,16 @@ void UnusedStoreEliminator::run(OptimiserStepContext& _context, Block& _ast)
 	ssaValues(_ast);
 	std::map<YulName, AssignedValue> values;
 	for (auto const& [name, expression]: ssaValues.values())
-		values[name] = AssignedValue{expression, {}};
+	{
+		// The knowledge base evaluates values lazily. A value that references a variable which is
+		// reassigned somewhere would be evaluated with the value that variable has at the point of use
+		// instead of the one it had at the declaration. So we treat such values as unknown.
+		bool const referencesOnlySSAVariables = !expression || ranges::all_of(
+			VariableReferencesCounter::countReferences(*expression),
+			[&](auto const& _reference) { return ssaValues.values().contains(_reference.first); }
+		);
+		values[name] = AssignedValue{referencesOnlySSAVariables ? expression : nullptr, {}};
+	}
 
 	bool const ignoreMemory = MSizeFinder::containsMSize(_context.dialect, _ast);
 	UnusedStoreEliminator rse{
@@ -127,6 +137,37 @@ void UnusedStoreEliminator::operator()(FunctionDefinition const& _functionDefini
 	UnusedStoreBase::operator()(_functionDefinition);
 }
 
+void UnusedStoreEliminator::atLoopBackEdge(ForLoop const& _forLoop)
+{
+	if (activeMemoryStores().empty() && activeStorageStores().empty())
+		return;
+
+	// Variables declared inside the loop have the same name but a different value in each iteration.
+	// The offset or length of a store that is still active at the back edge might refer to such a variable.
+	// It was valid in the iteration in which the store was executed, but cannot be compared to the
+	// operations of the following iterations, so we have to assume that the store is used.
+	std::set<YulName> const varsDeclaredInLoop =
+		NameCollector(_forLoop.body, NameCollector::OnlyVariables).names() +
+		NameCollector(_forLoop.post, NameCollector::OnlyVariables).names();
+	auto const refersToLoopVariable = [&](Operation const& _operation) {
+		if (_operation.start && varsDeclaredInLoop.contains(*_operation.start))
+			return true;
+		if (_operation.length)
+			if (YulName const* storeLengthVar = std::get_if<YulName>(&*_operation.length))
+				return varsDeclaredInLoop.contains(*storeLengthVar);
+		return false;
+	};
+	for (auto const storeLocation: {UnusedStoreEliminatorKey::Memory, UnusedStoreEliminatorKey::Storage})
+		for (auto it = m_activeStores[storeLocation].begin(); it != m_activeStores[storeLocation].end();)
+			if (refersToLoopVariable(m_storeOperations.at(*it)))
+			{
+				m_usedStores.insert(*it);
+				it = m_activeStores[storeLocation].erase(it);
+			}
+			else
+				++it;
+}
+
 
 void UnusedStoreEliminator::operator()(Leave const&)
 {
@@ -176,31 +217,9 @@ void UnusedStoreEliminator::visit(Statement const& _statement)
 			(!m_ignoreMemory && SemanticInformation::memory(*instruction) == SemanticInformation::Write)
 		);
 	yulAssert(isCandidateForRemoval == (isStorageWrite || (!m_ignoreMemory && isMemoryWrite)));
-	if (isCandidateForRemoval)
+	// RETURNDATACOPY can revert if a call changed the return buffer after its size was read.
+	if (isCandidateForRemoval && *instruction != Instruction::RETURNDATACOPY)
 	{
-		if (*instruction == Instruction::RETURNDATACOPY)
-		{
-			// Out-of-bounds access to the returndata buffer results in a revert,
-			// so we are careful not to remove a potentially reverting call to a builtin.
-			// The only way the Solidity compiler uses `returndatacopy` is
-			// `returndatacopy(X, 0, returndatasize())`, so we only allow to remove this pattern
-			// (which is guaranteed to never cause an out-of-bounds revert).
-			bool allowReturndatacopyToBeRemoved = false;
-			auto startOffset = identifierNameIfSSA(funCall->arguments.at(1));
-			auto length = identifierNameIfSSA(funCall->arguments.at(2));
-			if (length && startOffset)
-			{
-				FunctionCall const* lengthCall = std::get_if<FunctionCall>(m_ssaValues.at(*length).value);
-				if (
-					m_knowledgeBase.knownToBeZero(*startOffset) &&
-					lengthCall &&
-					toEVMInstruction(m_dialect, lengthCall->functionName) == Instruction::RETURNDATASIZE
-				)
-					allowReturndatacopyToBeRemoved = true;
-			}
-			if (!allowReturndatacopyToBeRemoved)
-				return;
-		}
 		m_allStores.insert(&_statement);
 		std::vector<Operation> operations = operationsFromFunctionCall(*funCall);
 		yulAssert(operations.size() == 1, "");
