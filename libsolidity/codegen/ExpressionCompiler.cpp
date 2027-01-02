@@ -1117,6 +1117,27 @@ bool ExpressionCompiler::visit(FunctionCall const& _functionCall)
 			appendExternalFunctionCall(function, arguments, false);
 			break;
 		}
+		case FunctionType::Kind::SeismicMLDSA65Verify:
+		{
+			// Only the packed signature and digest go to 0x70.
+			solAssert(arguments.size() == 2 || arguments.size() == 3);
+			bool const checkSigner = arguments.size() == 3;
+			if (checkSigner)
+				acceptAndConvert(*arguments[2], *TypeProvider::address(), true);
+			arguments[0]->accept(*this);
+			arguments[1]->accept(*this);
+			utils().fetchFreeMemoryPointer();
+			utils().packedEncode(
+				{arguments[0]->annotation().type, arguments[1]->annotation().type},
+				{TypeProvider::bytesMemory(), TypeProvider::fixedBytes(32)}
+			);
+			utils().fetchFreeMemoryPointer();
+			// Stack: [expectedSigner] end pos
+			m_context.callYulFunction(
+				m_context.utilFunctions().mlDsa65VerifyFunction(checkSigner), checkSigner ? 3 : 2, 1
+			);
+			break;
+		}
 		case FunctionType::Kind::SeismicRNG:
 		{
 			solAssert(!_functionCall.annotation().tryCall, "");

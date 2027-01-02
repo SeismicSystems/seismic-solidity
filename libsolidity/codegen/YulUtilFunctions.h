@@ -505,6 +505,9 @@ public:
 
 	std::string packedHashFunction(std::vector<Type const*> const& _givenTypes, std::vector<Type const*> const& _targetTypes);
 
+	/// Verify packed public key || signature || digest in [pos, end), optionally matching the signer.
+	std::string mlDsa65VerifyFunction(bool _checkSigner);
+
 	/// @returns the name of a function that reverts and uses returndata (if available)
 	/// as reason string.
 	std::string forwardingRevertFunction();

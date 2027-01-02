@@ -1911,6 +1911,28 @@ void IRGeneratorForStatements::endVisit(FunctionCall const& _functionCall)
 		appendCode() << templ.render();
 		break;
 	}
+	case FunctionType::Kind::SeismicMLDSA65Verify:
+	{
+		solAssert(arguments.size() == 2 || arguments.size() == 3);
+		bool const checkSigner = arguments.size() == 3;
+		std::string signer;
+		if (checkSigner)
+			signer = ", " + expressionAsType(*arguments[2], *parameterTypes[2]);
+		std::vector<std::string> inputs = IRVariable(*arguments[0]).stackSlots();
+		inputs += IRVariable(*arguments[1]).stackSlots();
+		auto encode = m_context.abiFunctions().tupleEncoderPacked(
+			{&type(*arguments[0]), &type(*arguments[1])},
+			{parameterTypes[0], parameterTypes[1]}
+		);
+		auto pos = m_context.newYulVariable();
+		auto end = m_context.newYulVariable();
+		appendCode() << "let " << pos << " := " << m_utils.allocateUnboundedFunction() << "()\n";
+		appendCode() << "let " << end << " := " << encode <<
+			"(" << pos << joinHumanReadablePrefixed(inputs) << ")\n";
+		define(_functionCall) << m_utils.mlDsa65VerifyFunction(checkSigner) <<
+			"(" << pos << ", " << end << signer << ")\n";
+		break;
+	}
 	case FunctionType::Kind::SeismicHKDF:
 	{
 		solAssert(!_functionCall.annotation().tryCall);

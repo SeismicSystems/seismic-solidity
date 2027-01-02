@@ -1467,6 +1467,7 @@ public:
 		SeismicAESGCMDecrypt,   ///< STATICCALL to AES-GCM decrypt precompile (0x67)
 		SeismicHKDF,            ///< STATICCALL to HKDF precompile (0x68)
 		SeismicSecp256k1Sign,   ///< STATICCALL to secp256k1 sign precompile (0x69)
+		SeismicMLDSA65Verify,   ///< STATICCALL to ML-DSA-65 verification precompile (0x70)
 	};
 	struct Options
 	{

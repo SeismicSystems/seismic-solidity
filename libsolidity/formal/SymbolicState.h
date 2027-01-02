@@ -308,6 +308,21 @@ private:
 				),
 				smtSort(*TypeProvider::bytesStorage())
 			)},
+			{"ml_dsa_65_signer", std::make_shared<smtutil::ArraySort>(
+				smt::smtSort(*TypeProvider::bytesStorage()),
+				smtSort(*TypeProvider::address())
+			)},
+			{"ml_dsa_65_verify", std::make_shared<smtutil::ArraySort>(
+				std::make_shared<smtutil::TupleSort>(
+					"ml_dsa_65_verify_input_type",
+					std::vector<std::string>{"signature", "digest"},
+					std::vector<smtutil::SortPointer>{
+						smt::smtSort(*TypeProvider::bytesStorage()),
+						smt::smtSort(*TypeProvider::fixedBytes(32))
+					}
+				),
+				smtutil::SortProvider::boolSort
+			)},
 			{"secp256k1_sign", std::make_shared<smtutil::ArraySort>(
 				std::make_shared<smtutil::TupleSort>(
 					"secp256k1_sign_input_type",

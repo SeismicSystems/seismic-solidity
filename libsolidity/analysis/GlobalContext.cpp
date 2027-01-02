@@ -70,6 +70,7 @@ int magicVariableToID(std::string const& _name)
 		{"aes_gcm_decrypt", -102},
 		{"hkdf", -103},
 		{"secp256k1_sign", -104},
+		{"ml_dsa_65_verify", -105},
 		// Seismic RNG bytes built-ins: unsafe_rng_bN at -(200+N).
 		{"unsafe_rng_b1", -201},
 		{"unsafe_rng_b2", -202},
@@ -198,6 +199,15 @@ inline std::vector<std::shared_ptr<MagicVariableDeclaration const>> constructMag
 
 		// Seismic secp256k1 sign precompile built-in function
 		magicVariableDeclarations.push_back(magicVarDecl("secp256k1_sign", TypeProvider::function(strings{"sbytes32", "bytes32"}, strings{"bytes memory"}, FunctionType::Kind::SeismicSecp256k1Sign, StateMutability::View)));
+
+		// The first argument is public_key || signature, as returned by a Seismic ML-DSA-65 account.
+		for (auto const& params: {
+			strings{"bytes memory", "bytes32"},
+			strings{"bytes memory", "bytes32", "address"}
+		})
+			magicVariableDeclarations.push_back(magicVarDecl("ml_dsa_65_verify", TypeProvider::function(
+				params, strings{"bool"}, FunctionType::Kind::SeismicMLDSA65Verify, StateMutability::View
+			)));
 	}
 
 	return magicVariableDeclarations;
