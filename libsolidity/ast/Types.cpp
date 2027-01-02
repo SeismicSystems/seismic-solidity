@@ -3515,6 +3515,7 @@ std::string FunctionType::richIdentifier() const
 	case Kind::SeismicAESGCMEncrypt: id += "seismicaesgcmencrypt"; break;
 	case Kind::SeismicAESGCMDecrypt: id += "seismicaesgcmdecrypt"; break;
 	case Kind::SeismicHKDF: id += "seismichkdf"; break;
+	case Kind::SeismicMLDSA65Verify: id += "seismicmldsa65verify"; break;
 	case Kind::SeismicSecp256k1Sign: id += "seismicsecp256k1sign"; break;
 	}
 	id += "_" + stateMutabilityToString(m_stateMutability);
@@ -4036,6 +4037,7 @@ bool FunctionType::isBareCall() const
 	case Kind::SeismicAESGCMDecrypt:
 	case Kind::SeismicHKDF:
 	case Kind::SeismicSecp256k1Sign:
+	case Kind::SeismicMLDSA65Verify:
 		return true;
 	default:
 		return false;
@@ -4236,6 +4238,7 @@ bool FunctionType::padArguments() const
 	case Kind::SeismicAESGCMDecrypt:
 	case Kind::SeismicHKDF:
 	case Kind::SeismicSecp256k1Sign:
+	case Kind::SeismicMLDSA65Verify:
 		return false;
 	default:
 		return true;

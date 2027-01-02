@@ -1912,6 +1912,7 @@ void IRGeneratorForStatements::endVisit(FunctionCall const& _functionCall)
 		break;
 	}
 	case FunctionType::Kind::SeismicHKDF:
+	case FunctionType::Kind::SeismicMLDSA65Verify:
 	{
 		solAssert(!_functionCall.annotation().tryCall);
 		solAssert(!functionType->valueSet());
@@ -1931,16 +1932,25 @@ void IRGeneratorForStatements::endVisit(FunctionCall const& _functionCall)
 			let <end> := <encodeArgs>(<pos> <argumentString>)
 			mstore(0, 0)
 			<?eof>
-				let <success> := iszero(extstaticcall(0x68, <pos>, sub(<end>, <pos>)))
+				let <success> := iszero(extstaticcall(<address>, <pos>, sub(<end>, <pos>)))
 			<!eof>
-				let <success> := staticcall(gas(), 0x68, <pos>, sub(<end>, <pos>), 0, 32)
+				let <success> := staticcall(gas(), <address>, <pos>, sub(<end>, <pos>), 0, 32)
 			</eof>
 			if iszero(<success>) { <forwardingRevert>() }
+			<?verify>
+				if iszero(eq(returndatasize(), 32)) { revert(0, 0) }
+			</verify>
 			<?eof>
 				if eq(returndatasize(), 32) { returndatacopy(0, 0, 32) }
 			</eof>
 			let <retVar> := mload(0)
+			<?verify>
+				if gt(<retVar>, 1) { revert(0, 0) }
+			</verify>
 		)");
+		bool const verify = functionType->kind() == FunctionType::Kind::SeismicMLDSA65Verify;
+		templ("address", std::string(verify ? "0x70" : "0x68"));
+		templ("verify", verify);
 		auto const eof = m_context.eofVersion().has_value();
 		templ("allocateUnbounded", m_utils.allocateUnboundedFunction());
 		templ("pos", m_context.newYulVariable());

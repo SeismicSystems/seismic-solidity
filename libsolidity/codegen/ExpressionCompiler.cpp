@@ -1098,6 +1098,7 @@ bool ExpressionCompiler::visit(FunctionCall const& _functionCall)
 		case FunctionType::Kind::SeismicAESGCMDecrypt:
 		case FunctionType::Kind::SeismicHKDF:
 		case FunctionType::Kind::SeismicSecp256k1Sign:
+		case FunctionType::Kind::SeismicMLDSA65Verify:
 		{
 			_functionCall.expression().accept(*this);
 			static std::map<FunctionType::Kind, u256> const contractAddresses{
@@ -1108,7 +1109,8 @@ bool ExpressionCompiler::visit(FunctionCall const& _functionCall)
 				{FunctionType::Kind::SeismicAESGCMEncrypt, 0x66},
 				{FunctionType::Kind::SeismicAESGCMDecrypt, 0x67},
 				{FunctionType::Kind::SeismicHKDF, 0x68},
-				{FunctionType::Kind::SeismicSecp256k1Sign, 0x69}
+				{FunctionType::Kind::SeismicSecp256k1Sign, 0x69},
+				{FunctionType::Kind::SeismicMLDSA65Verify, 0x70}
 			};
 			m_context << contractAddresses.at(function.kind());
 			for (unsigned i = function.sizeOnStack(); i > 0; --i)
@@ -3110,6 +3112,12 @@ void ExpressionCompiler::appendExternalFunctionCall(
 	}
 	else if (!returnTypes.empty())
 	{
+		if (funKind == FunctionType::Kind::SeismicMLDSA65Verify)
+		{
+			// A call to an unimplemented precompile succeeds with empty return data.
+			m_context << Instruction::RETURNDATASIZE << u256(32) << Instruction::EQ << Instruction::ISZERO;
+			m_context.appendConditionalRevert(false);
+		}
 		utils().fetchFreeMemoryPointer();
 		// Stack: return_data_start
 
