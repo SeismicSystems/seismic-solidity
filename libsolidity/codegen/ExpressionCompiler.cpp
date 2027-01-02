@@ -1098,7 +1098,6 @@ bool ExpressionCompiler::visit(FunctionCall const& _functionCall)
 		case FunctionType::Kind::SeismicAESGCMDecrypt:
 		case FunctionType::Kind::SeismicHKDF:
 		case FunctionType::Kind::SeismicSecp256k1Sign:
-		case FunctionType::Kind::SeismicMLDSA65Verify:
 		{
 			_functionCall.expression().accept(*this);
 			static std::map<FunctionType::Kind, u256> const contractAddresses{
@@ -1109,14 +1108,34 @@ bool ExpressionCompiler::visit(FunctionCall const& _functionCall)
 				{FunctionType::Kind::SeismicAESGCMEncrypt, 0x66},
 				{FunctionType::Kind::SeismicAESGCMDecrypt, 0x67},
 				{FunctionType::Kind::SeismicHKDF, 0x68},
-				{FunctionType::Kind::SeismicSecp256k1Sign, 0x69},
-				{FunctionType::Kind::SeismicMLDSA65Verify, 0x70}
+				{FunctionType::Kind::SeismicSecp256k1Sign, 0x69}
 			};
 			m_context << contractAddresses.at(function.kind());
 			for (unsigned i = function.sizeOnStack(); i > 0; --i)
 				m_context << swapInstruction(i);
 			solAssert(!_functionCall.annotation().tryCall, "");
 			appendExternalFunctionCall(function, arguments, false);
+			break;
+		}
+		case FunctionType::Kind::SeismicMLDSA65Verify:
+		{
+			// Only the packed signature and digest go to 0x70.
+			solAssert(arguments.size() == 2 || arguments.size() == 3);
+			bool const checkSigner = arguments.size() == 3;
+			if (checkSigner)
+				acceptAndConvert(*arguments[2], *TypeProvider::address(), true);
+			arguments[0]->accept(*this);
+			arguments[1]->accept(*this);
+			utils().fetchFreeMemoryPointer();
+			utils().packedEncode(
+				{arguments[0]->annotation().type, arguments[1]->annotation().type},
+				{TypeProvider::bytesMemory(), TypeProvider::fixedBytes(32)}
+			);
+			utils().fetchFreeMemoryPointer();
+			// Stack: [expectedSigner] end pos
+			m_context.callYulFunction(
+				m_context.utilFunctions().mlDsa65VerifyFunction(checkSigner), checkSigner ? 3 : 2, 1
+			);
 			break;
 		}
 		case FunctionType::Kind::SeismicRNG:
@@ -3112,12 +3131,6 @@ void ExpressionCompiler::appendExternalFunctionCall(
 	}
 	else if (!returnTypes.empty())
 	{
-		if (funKind == FunctionType::Kind::SeismicMLDSA65Verify)
-		{
-			// A call to an unimplemented precompile succeeds with empty return data.
-			m_context << Instruction::RETURNDATASIZE << u256(32) << Instruction::EQ << Instruction::ISZERO;
-			m_context.appendConditionalRevert(false);
-		}
 		utils().fetchFreeMemoryPointer();
 		// Stack: return_data_start
 

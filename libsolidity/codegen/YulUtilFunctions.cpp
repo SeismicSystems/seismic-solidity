@@ -4366,6 +4366,39 @@ std::string YulUtilFunctions::packedHashFunction(
 	});
 }
 
+std::string YulUtilFunctions::mlDsa65VerifyFunction(bool _checkSigner)
+{
+	std::string functionName = _checkSigner ? "ml_dsa_65_verify_signer" : "ml_dsa_65_verify";
+	return m_functionCollector.createFunction(functionName, [&]() {
+		Whiskers templ(R"(
+			function <functionName>(pos, end<?checkSigner>, expectedSigner</checkSigner>) -> valid {
+				<?eof>
+					if extstaticcall(0x70, pos, sub(end, pos)) { <forwardingRevert>() }
+				<!eof>
+					if iszero(staticcall(gas(), 0x70, pos, sub(end, pos), 0, 32)) { <forwardingRevert>() }
+				</eof>
+				if iszero(eq(returndatasize(), 32)) { revert(0, 0) }
+				<?eof>returndatacopy(0, 0, 32)</eof>
+				valid := mload(0)
+				if gt(valid, 1) { revert(0, 0) }
+				<?checkSigner>
+					// A valid input starts with the 1952-byte ML-DSA-65 public key.
+					if valid {
+						valid := eq(<address>(keccak256(pos, 1952)), <address>(expectedSigner))
+					}
+				</checkSigner>
+			}
+		)");
+		templ("functionName", functionName);
+		templ("eof", m_eofVersion.has_value());
+		templ("forwardingRevert", forwardingRevertFunction());
+		templ("checkSigner", _checkSigner);
+		if (_checkSigner)
+			templ("address", cleanupFunction(*TypeProvider::address()));
+		return templ.render();
+	});
+}
+
 std::string YulUtilFunctions::forwardingRevertFunction()
 {
 	bool forward = m_evmVersion.supportsReturndata();

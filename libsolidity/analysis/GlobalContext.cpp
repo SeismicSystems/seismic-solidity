@@ -201,7 +201,13 @@ inline std::vector<std::shared_ptr<MagicVariableDeclaration const>> constructMag
 		magicVariableDeclarations.push_back(magicVarDecl("secp256k1_sign", TypeProvider::function(strings{"sbytes32", "bytes32"}, strings{"bytes memory"}, FunctionType::Kind::SeismicSecp256k1Sign, StateMutability::View)));
 
 		// The first argument is public_key || signature, as returned by a Seismic ML-DSA-65 account.
-		magicVariableDeclarations.push_back(magicVarDecl("ml_dsa_65_verify", TypeProvider::function(strings{"bytes memory", "bytes32"}, strings{"bool"}, FunctionType::Kind::SeismicMLDSA65Verify, StateMutability::View)));
+		for (auto const& params: {
+			strings{"bytes memory", "bytes32"},
+			strings{"bytes memory", "bytes32", "address"}
+		})
+			magicVariableDeclarations.push_back(magicVarDecl("ml_dsa_65_verify", TypeProvider::function(
+				params, strings{"bool"}, FunctionType::Kind::SeismicMLDSA65Verify, StateMutability::View
+			)));
 	}
 
 	return magicVariableDeclarations;

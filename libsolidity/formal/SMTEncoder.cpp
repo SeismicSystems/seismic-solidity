@@ -948,6 +948,11 @@ void SMTEncoder::visitCryptoFunction(FunctionCall const& _funCall)
 			args
 		);
 		result = smtutil::Expression::select(e, input);
+		if (kind == FunctionType::Kind::SeismicMLDSA65Verify && _funCall.arguments().size() == 3)
+		{
+			auto signer = smtutil::Expression::select(state().cryptoFunction("ml_dsa_65_signer"), arg0);
+			result = *result && (signer == expr(*_funCall.arguments().at(2), TypeProvider::address()));
+		}
 	}
 	else
 		solAssert(false, "");

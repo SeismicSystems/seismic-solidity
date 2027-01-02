@@ -308,6 +308,10 @@ private:
 				),
 				smtSort(*TypeProvider::bytesStorage())
 			)},
+			{"ml_dsa_65_signer", std::make_shared<smtutil::ArraySort>(
+				smt::smtSort(*TypeProvider::bytesStorage()),
+				smtSort(*TypeProvider::address())
+			)},
 			{"ml_dsa_65_verify", std::make_shared<smtutil::ArraySort>(
 				std::make_shared<smtutil::TupleSort>(
 					"ml_dsa_65_verify_input_type",
